@@ -624,6 +624,11 @@
     }
     if (gateCharge >= 1) {
       gateOpen = Math.min(1, gateOpen + dt * 1.4);
+      // Clear endpoint: once the exit gate slides open, crossing it (or reaching full open) finishes the level
+      if (gateOpen >= 1 || sub.x >= W - 120) {
+        completeLevel();
+        return;
+      }
     } else {
       gateOpen = Math.max(0, gateOpen - dt * 0.8);
     }
