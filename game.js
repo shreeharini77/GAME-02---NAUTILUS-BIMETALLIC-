@@ -120,6 +120,19 @@
     propPhase: 0,
   };
 
+  // Explicit rig state telemetry
+  const rig = {
+    x: 180,
+    y: H * 0.5,
+    ballast: 50, // 0..100
+    heat: 0, // -100..100
+    target: 0, // nominal thermal target
+    min: -85, // safe min heat
+    max: 85, // safe max heat
+    bendAngle: 0, // degrees
+    latch: "OPEN", // "OPEN" | "LOCKED"
+  };
+
   let entities = [];
   let particles = [];
   let waves = [];
@@ -407,6 +420,18 @@
     // Subtle abyssal drift coupled to ambient sine temperature
     sub.temp += ambientTemp * 11 * dt;
     sub.temp *= Math.pow(0.75, dt);
+
+    // Sync explicit rig state
+    rig.x = Math.round(sub.x);
+    rig.y = Math.round(sub.y);
+    rig.ballast = Math.max(0, Math.min(100, Math.round(((sub.y - minY) / (maxY - minY)) * 100)));
+    rig.heat = Math.round(sub.temp);
+    rig.target = Math.round(ambientTemp * 30);
+    rig.bendAngle = Number((-(ambientTemp * 0.7 + (sub.temp / 100) * 0.6) * 28).toFixed(1));
+    rig.latch =
+      rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= 35
+        ? "LOCKED"
+        : "OPEN";
 
     // Spawn entities
     spawnTimer -= dt;
@@ -970,6 +995,30 @@
       ctx.lineTo(wx + 8, ty);
       ctx.stroke();
     }
+
+    // Compact rig state readout panel next to brass chamber
+    const rx = cx + cw + 10;
+    const ry = cy;
+    const rw = 212;
+    const rh = ch;
+    ctx.fillStyle = "rgba(7, 15, 24, 0.88)";
+    ctx.strokeStyle = rig.latch === "LOCKED" ? "#3fe0c5" : "#ffb84d";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "11px Consolas, monospace";
+    ctx.fillStyle = "#e7b875";
+    ctx.fillText(`RIG  X:${rig.x}  Y:${rig.y}`, rx + 10, ry + 20);
+    ctx.fillStyle = "#dce8f2";
+    ctx.fillText(`BALLAST : ${String(rig.ballast).padStart(3, " ")}%`, rx + 10, ry + 38);
+    ctx.fillText(`HEAT    : ${rig.heat}  (TGT ${rig.target})`, rx + 10, ry + 54);
+    ctx.fillText(`MIN/MAX : ${rig.min} / ${rig.max}`, rx + 10, ry + 70);
+    ctx.fillText(`BEND    : ${rig.bendAngle.toFixed(1)} deg`, rx + 10, ry + 86);
+    ctx.fillStyle = rig.latch === "LOCKED" ? "#3fe0c5" : "#ff8c52";
+    ctx.fillText(`LATCH   : ${rig.latch}`, rx + 122, ry + 86);
 
     ctx.restore();
   }
