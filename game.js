@@ -216,10 +216,20 @@
     waves = [];
     trenchOffset = 0;
 
-    // Seed a couple of early objects so the viewport feels alive immediately
-    entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0 });
-    entities.push({ type: "core", x: 740, y: 340, r: 13, phase: 1.7 });
-    entities.push({ type: "vent", x: 640, y: H - 62, w: 66, h: 120, phase: 0 });
+    // Level 1: 2 rigs on vents, wide thresholds to learn
+    if (level === 1) {
+      rig.min = -95;
+      rig.max = 95;
+      entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0, vx: -90 });
+      entities.push({ type: "vent", x: 460, y: H - 62, w: 72, h: 165, phase: 0, vx: -85 });
+      entities.push({ type: "vent", x: 760, y: H - 62, w: 72, h: 175, phase: 1.4, vx: -85 });
+    } else {
+      rig.min = -85;
+      rig.max = 85;
+      entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0 });
+      entities.push({ type: "core", x: 740, y: 340, r: 13, phase: 1.7 });
+      entities.push({ type: "vent", x: 640, y: H - 62, w: 66, h: 120, phase: 0 });
+    }
   }
 
   function startGame() {
@@ -481,8 +491,10 @@
     rig.bendAngle = Number((-(ambientTemp * 0.7 + (sub.temp / 100) * 0.6) * 28).toFixed(1));
 
     // Hold strip tip inside target bracket for 0.35s to LOCK with sparks
+    // Level 1 uses wide thresholds (±55) to learn
+    const lockTolerance = level === 1 ? 55 : 35;
     const tipInBracket =
-      rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= 35;
+      rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= lockTolerance;
     const prevLatch = rig.latch;
     if (tipInBracket) {
       rig.latchHold = Math.min(LATCH_HOLD_REQUIRED, rig.latchHold + dt);
@@ -656,12 +668,18 @@
   }
 
   function drawBackground() {
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "#092136");
-    grad.addColorStop(0.5, "#05111d");
-    grad.addColorStop(1, "#03080e");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    // Level 1 uses flat no-gradient abyssal background for clean readability
+    if (level === 1) {
+      ctx.fillStyle = "#081724";
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, "#092136");
+      grad.addColorStop(0.5, "#05111d");
+      grad.addColorStop(1, "#03080e");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // Subtle caustic shafts
     ctx.save();
