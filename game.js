@@ -475,6 +475,7 @@
 
     // Update each bimetallic rig
     let lockedCount = 0;
+    let anyOverStress = false;
     for (const r of rigs) {
       // Rising vent bubbles beneath every rig
       if (Math.random() < 0.22) {
@@ -519,12 +520,15 @@
         r.latchHold = Math.max(0, r.latchHold - dt * 1.4);
       }
 
-      // Thermal stress damages hull if unlocked rig hits extreme edge
+      // Flag thermal stress if unlocked rig hits extreme edge
       if (r.heat <= r.min || r.heat >= r.max) {
-        if (invuln <= 0) {
-          hull = clamp(hull - 10 * dt, 0, 100, 0);
-        }
+        anyOverStress = true;
       }
+    }
+
+    // Gentle, single shared hull drain (never stacked per rig; Level 1 has no stress drain)
+    if (anyOverStress && levelIdx > 0 && invuln <= 0) {
+      hull = clamp(hull - 4 * dt, 0, 100, 0);
     }
 
     // Moving magnets in edged depth bands (AABB hit on unlocked rig > 60 ballast)
@@ -1047,20 +1051,45 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Level 1 concise hint banner
+    // Level 1 automated step-by-step live guide
     if (levelIdx === 0 && state === STATES.PLAYING) {
-      const txt = "Click or A/D to pick a rig • W/S, 1-4, or Scroll ballast to bend strip into green target (0.35s)";
+      const lockedCount = rigs.filter((r) => r.latch === "LOCKED").length;
+      const active = rigs[selectedRig];
+      let txt = "";
+      if (lockedCount === rigs.length) {
+        txt = "ALL RIGS LOCKED! Gold pulses charging the right pressure gate...";
+      } else if (active && active.latch !== "LOCKED") {
+        const cfg = LEVELS[0];
+        if (Math.abs(active.heat - active.target) <= cfg.tol) {
+          const left = Math.max(0, LATCH_HOLD_REQUIRED - active.latchHold).toFixed(2);
+          txt = `STEP 2/3: HOLD STEADY! Locking RIG ${active.id + 1} in ${left}s...`;
+        } else if (lockedCount === 0) {
+          const dir =
+            active.heat < active.target
+              ? "Hold UP / W (or press 3-4) to bend UP"
+              : "Hold DOWN / S (or press 1-2) to bend DOWN";
+          txt = `STEP 1/3: ${dir} into the green diamond on RIG ${active.id + 1}`;
+        } else {
+          const dir =
+            active.heat < active.target
+              ? "Hold UP / W to bend UP"
+              : "Hold DOWN / S to bend DOWN";
+          txt = `STEP 3/3: Great! Now ${dir} on RIG ${active.id + 1} to open the gate`;
+        }
+      } else {
+        txt = "STEP 3/3: Press D / Right Arrow (or click the unlocked rig) to switch";
+      }
       ctx.font = "bold 12px Consolas, monospace";
       const tw = ctx.measureText(txt).width;
       const bx = (W - tw) * 0.5 - 14;
-      ctx.fillStyle = "rgba(6, 18, 28, 0.85)";
-      ctx.strokeStyle = "#3fe0c5";
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = "rgba(6, 18, 28, 0.90)";
+      ctx.strokeStyle = lockedCount === rigs.length ? "#40e882" : "#3fe0c5";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.roundRect(bx, 18, tw + 28, 28, 6);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#9ff7ea";
+      ctx.fillStyle = lockedCount === rigs.length ? "#40e882" : "#9ff7ea";
       ctx.fillText(txt, bx + 14, 36);
     }
 
