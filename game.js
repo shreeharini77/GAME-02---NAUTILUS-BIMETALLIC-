@@ -232,11 +232,13 @@
       entities.push({ type: "vent", x: 640, y: H - 62, w: 66, h: 170, phase: 1.2, vx: -95 });
       entities.push({ type: "vent", x: 880, y: H - 62, w: 66, h: 160, phase: 2.4, vx: -95 });
     } else {
-      rig.min = -85;
-      rig.max = 85;
-      entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0 });
-      entities.push({ type: "core", x: 740, y: 340, r: 13, phase: 1.7 });
-      entities.push({ type: "vent", x: 640, y: H - 62, w: 66, h: 120, phase: 0 });
+      // Level 3: 4 rigs, faster cycle, 2 staggered gradients, fair timing window
+      rig.min = -75;
+      rig.max = 75;
+      entities.push({ type: "vent", x: 340, y: H - 62, w: 64, h: 160, phase: 0, vx: -102 });
+      entities.push({ type: "vent", x: 540, y: H - 62, w: 64, h: 175, phase: 1.0, vx: -102 });
+      entities.push({ type: "vent", x: 740, y: H - 62, w: 64, h: 155, phase: 2.0, vx: -102 });
+      entities.push({ type: "vent", x: 940, y: H - 62, w: 64, h: 170, phase: 3.0, vx: -102 });
     }
   }
 
@@ -494,7 +496,9 @@
     if (shake > 0) shake = Math.max(0, shake - dt * 24);
 
     // Ambient sine-wave temperature cycling (EXPANSION / CONTRACTION)
-    ambientTemp = Math.sin(elapsed * AMBIENT_FREQ);
+    // Level 3 runs a faster cycle
+    const freqScale = level === 3 ? 1.55 : 1.0;
+    ambientTemp = Math.sin(elapsed * AMBIENT_FREQ * freqScale);
 
     // Subtle abyssal drift coupled to ambient sine temperature
     // High ballast (>50%) heats faster; low ballast (<50%) cools faster
@@ -524,8 +528,8 @@
     rig.bendAngle = Number((-(ambientTemp * 0.7 + (sub.temp / 100) * 0.6) * 28).toFixed(1));
 
     // Hold strip tip inside target bracket for 0.35s to LOCK with sparks
-    // Level 1 uses wide thresholds (±55); Level 2 tightens to ±24
-    const lockTolerance = level === 1 ? 55 : level === 2 ? 24 : 35;
+    // Level 1: ±55 (wide), Level 2: ±24 (tight), Level 3: ±30 (fair window for faster cycle)
+    const lockTolerance = level === 1 ? 55 : level === 2 ? 24 : 30;
     const tipInBracket =
       rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= lockTolerance;
     const prevLatch = rig.latch;
@@ -772,11 +776,21 @@
       ctx.fillStyle = hGrad;
       ctx.fillRect(0, 0, W, H);
     } else {
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, "#092136");
-      grad.addColorStop(0.5, "#05111d");
-      grad.addColorStop(1, "#03080e");
-      ctx.fillStyle = grad;
+      // Level 3: 2 staggered gradients
+      const shiftA = Math.sin(elapsed * 0.42) * 200;
+      const g1 = ctx.createLinearGradient(shiftA, 0, W + shiftA, H * 0.65);
+      g1.addColorStop(0, "#0c243a");
+      g1.addColorStop(0.5, "#05121f");
+      g1.addColorStop(1, "#18131d");
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, W, H);
+
+      const shiftB = Math.cos(elapsed * 0.34 + 1.4) * 220;
+      const g2 = ctx.createLinearGradient(W + shiftB, H, shiftB, H * 0.2);
+      g2.addColorStop(0, "rgba(255, 132, 42, 0.10)");
+      g2.addColorStop(0.5, "rgba(63, 224, 197, 0.05)");
+      g2.addColorStop(1, "rgba(42, 128, 224, 0.10)");
+      ctx.fillStyle = g2;
       ctx.fillRect(0, 0, W, H);
     }
 
