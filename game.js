@@ -144,7 +144,7 @@
   const LEVELS = [
     { num: 1, count: 2, depth: 250, min: -92, max: 92, tol: 24, freq: 0.36, magnets: 0 },
     { num: 2, count: 3, depth: 600, min: -86, max: 86, tol: 21, freq: 0.44, magnets: 1 },
-    { num: 3, count: 4, depth: 1000, min: -92, max: 92, tol: 30, freq: 0.40, magnets: 0 },
+    { num: 3, count: 4, depth: 1000, min: -84, max: 84, tol: 19, freq: 0.48, magnets: 1 },
   ];
 
   const FIXED_STEP = 1 / 60;
