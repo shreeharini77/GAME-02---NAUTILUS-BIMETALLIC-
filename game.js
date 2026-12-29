@@ -1,0 +1,904 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const W = canvas.width; // 960
+  const H = canvas.height; // 600
+
+  // HUD elements
+  const hudDepth = document.getElementById("hudDepth");
+  const hudHullText = document.getElementById("hudHullText");
+  const hudHullBar = document.getElementById("hudHullBar");
+  const hudTempState = document.getElementById("hudTempState");
+  const hudTempNeedle = document.getElementById("hudTempNeedle");
+  const hudAmbientBand = document.getElementById("hudAmbientBand");
+  const hudCyclePhase = document.getElementById("hudCyclePhase");
+  const hudCycleVal = document.getElementById("hudCycleVal");
+  const hudScore = document.getElementById("hudScore");
+  const hudBest = document.getElementById("hudBest");
+  const hudPulseBar = document.getElementById("hudPulseBar");
+  const hudStatusDot = document.getElementById("hudStatusDot");
+  const hudStatusText = document.getElementById("hudStatusText");
+
+  const titleOverlay = document.getElementById("titleOverlay");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
+  const victoryOverlay = document.getElementById("victoryOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const victoryRestartBtn = document.getElementById("victoryRestartBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const levelCompleteCrest = document.getElementById("levelCompleteCrest");
+  const lcDepth = document.getElementById("lcDepth");
+  const lcScore = document.getElementById("lcScore");
+  const vicDepth = document.getElementById("vicDepth");
+  const vicScore = document.getElementById("vicScore");
+  const vicBest = document.getElementById("vicBest");
+  const finalDepth = document.getElementById("finalDepth");
+  const finalScore = document.getElementById("finalScore");
+  const finalBest = document.getElementById("finalBest");
+
+  const BEST_KEY = "nautilus_bimetallic_best";
+  let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+  hudBest.textContent = String(bestScore).padStart(3, "0");
+
+  // Explicit state machine
+  const STATES = Object.freeze({
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY",
+    PAUSED: "PAUSED",
+  });
+
+  // Level depth targets (meters)
+  const LEVEL_TARGETS = [300, 650, 1000];
+  let level = 1;
+
+  // 60 FPS loop constants
+  const TARGET_FPS = 60;
+  const FIXED_STEP = 1 / TARGET_FPS;
+  const MAX_DT = 0.05; // clamped dt
+
+  // Input state
+  const keys = Object.create(null);
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+      e.preventDefault();
+    }
+    keys[code] = true;
+
+    if (code === "Space" && state === STATES.PLAYING) {
+      triggerPulse();
+    } else if (code === "KeyP" && (state === STATES.PLAYING || state === STATES.PAUSED)) {
+      togglePause();
+    } else if (
+      code === "KeyR" &&
+      (state === STATES.GAME_OVER || state === STATES.VICTORY || state === STATES.PAUSED)
+    ) {
+      startGame();
+    } else if (code === "Enter" && state === STATES.MENU) {
+      startGame();
+    } else if (code === "Enter" && state === STATES.LEVEL_COMPLETE) {
+      advanceLevel();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys[e.code] = false;
+  });
+
+  // Game state
+  let state = STATES.MENU;
+  let lastTime = 0;
+  let accumulator = 0;
+  let elapsed = 0;
+  let depth = 0;
+  let score = 0;
+  let shake = 0;
+  let spawnTimer = 0;
+  // Sine-wave ambient temperature cycle: -1 (CONTRACTION/cool) to +1 (EXPANSION/warm)
+  let ambientTemp = 0;
+  const AMBIENT_FREQ = 0.42; // radians/sec (~15s full cycle)
+
+  const sub = {
+    x: 180,
+    y: H * 0.5,
+    vx: 0,
+    vy: 0,
+    angle: 0,
+    hull: 100,
+    temp: 0, // -100 (steel/cold) to +100 (brass/hot)
+    pulse: 100, // 0..100
+    invuln: 0,
+    propPhase: 0,
+  };
+
+  let entities = [];
+  let particles = [];
+  let waves = [];
+  let snow = [];
+  let trenchOffset = 0;
+
+  function initAmbient() {
+    snow = [];
+    for (let i = 0; i < 68; i++) {
+      snow.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: 0.8 + Math.random() * 1.9,
+        s: 14 + Math.random() * 32,
+        a: 0.15 + Math.random() * 0.38,
+      });
+    }
+  }
+
+  function hideAllOverlays() {
+    titleOverlay.classList.add("hidden");
+    pauseOverlay.classList.add("hidden");
+    levelCompleteOverlay.classList.add("hidden");
+    victoryOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
+  }
+
+  function resetGame() {
+    elapsed = 0;
+    depth = 0;
+    score = 0;
+    level = 1;
+    shake = 0;
+    accumulator = 0;
+    spawnTimer = 0.6;
+    sub.x = 190;
+    sub.y = H * 0.5;
+    sub.vx = 0;
+    sub.vy = 0;
+    sub.angle = 0;
+    sub.hull = 100;
+    sub.temp = 0;
+    sub.pulse = 100;
+    sub.invuln = 0;
+    entities = [];
+    particles = [];
+    waves = [];
+    trenchOffset = 0;
+
+    // Seed a couple of early objects so the viewport feels alive immediately
+    entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0 });
+    entities.push({ type: "core", x: 740, y: 340, r: 13, phase: 1.7 });
+    entities.push({ type: "vent", x: 640, y: H - 62, w: 66, h: 120, phase: 0 });
+  }
+
+  function startGame() {
+    resetGame();
+    state = STATES.PLAYING;
+    hideAllOverlays();
+    updateHUD();
+  }
+
+  function advanceLevel() {
+    if (level >= LEVEL_TARGETS.length) return;
+    level += 1;
+    sub.hull = Math.min(100, sub.hull + 30);
+    sub.temp = 0;
+    sub.pulse = 100;
+    sub.invuln = 1.0;
+    entities = [];
+    waves = [];
+    spawnTimer = 0.5;
+    state = STATES.PLAYING;
+    hideAllOverlays();
+    updateHUD();
+  }
+
+  function completeLevel() {
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+    }
+    hudBest.textContent = String(bestScore).padStart(3, "0");
+
+    if (level >= LEVEL_TARGETS.length) {
+      state = STATES.VICTORY;
+      vicDepth.textContent = `${Math.floor(depth)}m`;
+      vicScore.textContent = String(score);
+      vicBest.textContent = String(bestScore);
+      hideAllOverlays();
+      victoryOverlay.classList.remove("hidden");
+    } else {
+      state = STATES.LEVEL_COMPLETE;
+      levelCompleteCrest.textContent = `SECTOR ${level} CLEARED`;
+      lcDepth.textContent = `${Math.floor(depth)}m`;
+      lcScore.textContent = String(score);
+      hideAllOverlays();
+      levelCompleteOverlay.classList.remove("hidden");
+    }
+    updateHUD();
+  }
+
+  function togglePause() {
+    if (state === STATES.PLAYING) {
+      state = STATES.PAUSED;
+      pauseOverlay.classList.remove("hidden");
+    } else if (state === STATES.PAUSED) {
+      state = STATES.PLAYING;
+      pauseOverlay.classList.add("hidden");
+    }
+  }
+
+  function endGame() {
+    state = STATES.GAME_OVER;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+    }
+    finalDepth.textContent = `${Math.floor(depth)}m`;
+    finalScore.textContent = String(score);
+    finalBest.textContent = String(bestScore);
+    hudBest.textContent = String(bestScore).padStart(3, "0");
+    hideAllOverlays();
+    gameOverOverlay.classList.remove("hidden");
+    updateHUD();
+  }
+
+  function triggerPulse() {
+    if (sub.pulse < 100) return;
+    sub.pulse = 0;
+    waves.push({ x: sub.x, y: sub.y, r: 24, maxR: 260, alpha: 1 });
+    shake = Math.max(shake, 5);
+    for (let i = 0; i < 18; i++) {
+      const ang = (Math.PI * 2 * i) / 18;
+      particles.push({
+        x: sub.x + Math.cos(ang) * 20,
+        y: sub.y + Math.sin(ang) * 20,
+        vx: Math.cos(ang) * (90 + Math.random() * 80),
+        vy: Math.sin(ang) * (90 + Math.random() * 80),
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        r: 2.5 + Math.random() * 2,
+        color: "#6ff3dc",
+      });
+    }
+  }
+
+  function spawnEntity() {
+    const roll = Math.random();
+    const speedScale = 1 + Math.min(depth / 1800, 0.85);
+    if (roll < 0.34) {
+      entities.push({
+        type: "core",
+        x: W + 40,
+        y: 80 + Math.random() * (H - 160),
+        r: 13,
+        phase: Math.random() * Math.PI * 2,
+        vx: -(125 + Math.random() * 40) * speedScale,
+      });
+    } else if (roll < 0.66) {
+      entities.push({
+        type: "mine",
+        x: W + 50,
+        y: 85 + Math.random() * (H - 170),
+        r: 20 + Math.random() * 6,
+        phase: Math.random() * Math.PI * 2,
+        vx: -(115 + Math.random() * 55) * speedScale,
+      });
+    } else if (roll < 0.83) {
+      entities.push({
+        type: "vent",
+        x: W + 70,
+        y: H - 62,
+        w: 62 + Math.random() * 22,
+        h: 170 + Math.random() * 90,
+        phase: Math.random() * Math.PI * 2,
+        vx: -110 * speedScale,
+      });
+    } else {
+      entities.push({
+        type: "cryo",
+        x: W + 70,
+        y: 56,
+        w: 68 + Math.random() * 24,
+        h: 170 + Math.random() * 95,
+        phase: Math.random() * Math.PI * 2,
+        vx: -110 * speedScale,
+      });
+    }
+  }
+
+  function burst(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 140;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.35 + Math.random() * 0.4,
+        maxLife: 0.75,
+        r: 2 + Math.random() * 3.5,
+        color,
+      });
+    }
+  }
+
+  function damageHull(amount) {
+    if (sub.invuln > 0) return;
+    sub.hull = Math.max(0, sub.hull - amount);
+    sub.invuln = 0.75;
+    shake = Math.max(shake, 10);
+    burst(sub.x, sub.y, "#ff7357", 18);
+    if (sub.hull <= 0) {
+      endGame();
+    }
+  }
+
+  function update(dt) {
+    elapsed += dt;
+    // Ambient marine snow drifts always
+    for (const p of snow) {
+      p.x -= p.s * dt * (state === STATES.PLAYING ? 1.8 : 0.7);
+      p.y += Math.sin(elapsed + p.r) * 8 * dt;
+      if (p.x < -5) {
+        p.x = W + 5;
+        p.y = Math.random() * H;
+      }
+    }
+
+    if (state !== STATES.PLAYING) return;
+
+    const scrollSpeed = 120 + Math.min(depth * 0.08, 120);
+    trenchOffset = (trenchOffset + scrollSpeed * dt) % 120;
+    depth += (scrollSpeed * dt) * 0.12;
+
+    if (depth >= LEVEL_TARGETS[level - 1]) {
+      completeLevel();
+      return;
+    }
+
+    // Controls
+    let ix = 0;
+    let iy = 0;
+    if (keys["ArrowLeft"] || keys["KeyA"]) ix -= 1;
+    if (keys["ArrowRight"] || keys["KeyD"]) ix += 1;
+    if (keys["ArrowUp"] || keys["KeyW"]) iy -= 1;
+    if (keys["ArrowDown"] || keys["KeyS"]) iy += 1;
+
+    const agility = 1 - Math.min(Math.abs(sub.temp) / 260, 0.35);
+    const accel = 760 * agility;
+    sub.vx += ix * accel * dt;
+    sub.vy += iy * accel * dt;
+
+    // Water drag
+    const drag = Math.pow(0.08, dt);
+    sub.vx *= drag;
+    sub.vy *= drag;
+
+    sub.x += sub.vx * dt;
+    sub.y += sub.vy * dt;
+
+    // Keep within trench walls
+    const minY = 58;
+    const maxY = H - 58;
+    if (sub.y < minY) {
+      sub.y = minY;
+      sub.vy = Math.abs(sub.vy) * 0.35;
+    } else if (sub.y > maxY) {
+      sub.y = maxY;
+      sub.vy = -Math.abs(sub.vy) * 0.35;
+    }
+    sub.x = Math.max(54, Math.min(W - 90, sub.x));
+    sub.angle = Math.max(-0.32, Math.min(0.32, sub.vy * 0.0012));
+    sub.propPhase += dt * (12 + Math.abs(sub.vx) * 0.05);
+
+    if (sub.invuln > 0) sub.invuln -= dt;
+    if (sub.pulse < 100) sub.pulse = Math.min(100, sub.pulse + dt * 20);
+    if (shake > 0) shake = Math.max(0, shake - dt * 24);
+
+    // Ambient sine-wave temperature cycling (EXPANSION / CONTRACTION)
+    ambientTemp = Math.sin(elapsed * AMBIENT_FREQ);
+
+    // Subtle abyssal drift coupled to ambient sine temperature
+    sub.temp += ambientTemp * 11 * dt;
+    sub.temp *= Math.pow(0.75, dt);
+
+    // Spawn entities
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnEntity();
+      spawnTimer = Math.max(0.55, 1.35 - depth * 0.00045) + Math.random() * 0.35;
+    }
+
+    // Update sonar/steam waves
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i];
+      w.r += 420 * dt;
+      w.alpha = Math.max(0, 1 - w.r / w.maxR);
+
+      // Shatter mines inside pulse ring
+      for (let j = entities.length - 1; j >= 0; j--) {
+        const e = entities[j];
+        if (e.type === "mine") {
+          const dist = Math.hypot(e.x - w.x, e.y - w.y);
+          if (Math.abs(dist - w.r) < e.r + 18) {
+            burst(e.x, e.y, "#ffb84d", 16);
+            score += 2;
+            entities.splice(j, 1);
+          }
+        }
+      }
+
+      if (w.r >= w.maxR) waves.splice(i, 1);
+    }
+
+    // Update entities & collisions
+    for (let i = entities.length - 1; i >= 0; i--) {
+      const e = entities[i];
+      e.x += (e.vx ?? -scrollSpeed) * dt;
+      e.phase += dt * 2.5;
+
+      if (e.type === "core") {
+        e.y += Math.sin(e.phase) * 20 * dt;
+        const d = Math.hypot(e.x - sub.x, e.y - sub.y);
+        if (d < e.r + 28) {
+          score += 5;
+          sub.hull = Math.min(100, sub.hull + 4);
+          sub.pulse = Math.min(100, sub.pulse + 18);
+          burst(e.x, e.y, "#ffca63", 12);
+          entities.splice(i, 1);
+          continue;
+        }
+      } else if (e.type === "mine") {
+        e.y += Math.sin(e.phase * 0.7) * 14 * dt;
+        const d = Math.hypot(e.x - sub.x, e.y - sub.y);
+        if (d < e.r + 22) {
+          damageHull(22);
+          entities.splice(i, 1);
+          continue;
+        }
+      } else if (e.type === "vent") {
+        // Heats the brass half of the bimetallic strip
+        if (Math.abs(sub.x - e.x) < e.w * 0.65 && sub.y > H - 62 - e.h) {
+          sub.temp = Math.min(100, sub.temp + 68 * dt);
+          sub.pulse = Math.min(100, sub.pulse + 10 * dt);
+        }
+      } else if (e.type === "cryo") {
+        // Cools the steel half of the bimetallic strip
+        if (Math.abs(sub.x - e.x) < e.w * 0.65 && sub.y < 56 + e.h) {
+          sub.temp = Math.max(-100, sub.temp - 68 * dt);
+        }
+      }
+
+      if (e.x < -120) entities.splice(i, 1);
+    }
+
+    // Extreme thermal stress slowly damages hull
+    if (Math.abs(sub.temp) > 85) {
+      sub.hull = Math.max(0, sub.hull - 9 * dt);
+      if (sub.hull <= 0) {
+        endGame();
+        return;
+      }
+    }
+
+    // Bubbles from propeller
+    if (Math.random() < 0.45) {
+      particles.push({
+        x: sub.x - 38,
+        y: sub.y + (Math.random() - 0.5) * 10,
+        vx: -60 - Math.random() * 40,
+        vy: -12 - Math.random() * 18,
+        life: 0.45 + Math.random() * 0.3,
+        maxLife: 0.75,
+        r: 1.8 + Math.random() * 2.5,
+        color: "rgba(180, 232, 245, 0.75)",
+      });
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function updateHUD() {
+    hudDepth.textContent = `${String(Math.floor(depth)).padStart(4, "0")}m`;
+    hudHullText.textContent = `${Math.ceil(sub.hull)}%`;
+    hudHullBar.style.width = `${sub.hull}%`;
+    hudScore.textContent = String(score).padStart(3, "0");
+    hudPulseBar.style.width = `${sub.pulse}%`;
+
+    const pct = 50 + sub.temp * 0.48;
+    hudTempNeedle.style.left = `${Math.max(4, Math.min(96, pct))}%`;
+
+    // Ambient sine cycle band & phase label
+    const bandWidth = Math.abs(ambientTemp) * 48;
+    if (ambientTemp >= 0) {
+      hudAmbientBand.style.left = "50%";
+      hudAmbientBand.style.width = `${bandWidth}%`;
+      hudAmbientBand.style.background = "rgba(255, 148, 56, 0.48)";
+      hudCyclePhase.textContent = ambientTemp > 0.12 ? "EXPANSION" : "EQUILIBRIUM";
+      hudCyclePhase.style.color = ambientTemp > 0.12 ? "#ffb84d" : "#849eb3";
+    } else {
+      hudAmbientBand.style.left = `${50 - bandWidth}%`;
+      hudAmbientBand.style.width = `${bandWidth}%`;
+      hudAmbientBand.style.background = "rgba(74, 174, 255, 0.48)";
+      hudCyclePhase.textContent = ambientTemp < -0.12 ? "CONTRACTION" : "EQUILIBRIUM";
+      hudCyclePhase.style.color = ambientTemp < -0.12 ? "#6ec6ff" : "#849eb3";
+    }
+    const pctSign = ambientTemp >= 0 ? "+" : "";
+    hudCycleVal.textContent = `${pctSign}${Math.round(ambientTemp * 100)}%`;
+
+    const absT = Math.abs(sub.temp);
+    if (absT > 85) {
+      hudTempState.textContent = sub.temp > 0 ? "OVERHEAT" : "CRYOLOCK";
+      hudTempState.style.color = "#ff5d5d";
+      hudStatusDot.className = "status-dot danger";
+      hudStatusText.textContent = "THERMAL STRESS";
+      hudStatusText.style.color = "#ff5d5d";
+    } else if (absT > 50) {
+      hudTempState.textContent = sub.temp > 0 ? "BRASS HOT" : "STEEL COLD";
+      hudTempState.style.color = "#ffb84d";
+      hudStatusDot.className = "status-dot warn";
+      hudStatusText.textContent = "TRIM BALANCE";
+      hudStatusText.style.color = "#ffb84d";
+    } else {
+      hudTempState.textContent = "NOMINAL";
+      hudTempState.style.color = "#3fe0c5";
+      hudStatusDot.className = "status-dot";
+      hudStatusText.textContent =
+        state === STATES.PLAYING ? `SECTOR ${level}/${LEVEL_TARGETS.length}` : state;
+      hudStatusText.style.color = "#3fe0c5";
+    }
+  }
+
+  function drawBackground() {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#092136");
+    grad.addColorStop(0.5, "#05111d");
+    grad.addColorStop(1, "#03080e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle caustic shafts
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const rx = ((i * 290 - elapsed * 18) % (W + 260) + (W + 260)) % (W + 260) - 130;
+      const rg = ctx.createLinearGradient(rx, 0, rx + 90, H);
+      rg.addColorStop(0, "rgba(63, 224, 197, 0.06)");
+      rg.addColorStop(1, "rgba(63, 224, 197, 0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(rx, 0);
+      ctx.lineTo(rx + 95, 0);
+      ctx.lineTo(rx + 180, H);
+      ctx.lineTo(rx + 40, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Marine snow
+    for (const p of snow) {
+      ctx.fillStyle = `rgba(176, 220, 238, ${p.a})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Trench ceiling & floor silhouettes
+    ctx.fillStyle = "#08121c";
+    ctx.strokeStyle = "rgba(110, 135, 156, 0.3)";
+    ctx.lineWidth = 2;
+
+    // Ceiling
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let x = 0; x <= W + 60; x += 60) {
+      const ridge = 32 + Math.sin((x + trenchOffset) * 0.025) * 10;
+      ctx.lineTo(x, ridge);
+    }
+    ctx.lineTo(W, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Floor
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 60; x += 60) {
+      const ridge = H - 32 - Math.cos((x + trenchOffset) * 0.028) * 11;
+      ctx.lineTo(x, ridge);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawEntities() {
+    for (const e of entities) {
+      if (e.type === "vent") {
+        // Thermal plume
+        const plume = ctx.createLinearGradient(e.x, H - 34, e.x, H - 62 - e.h);
+        plume.addColorStop(0, "rgba(255, 138, 43, 0.55)");
+        plume.addColorStop(0.55, "rgba(235, 92, 24, 0.22)");
+        plume.addColorStop(1, "rgba(235, 92, 24, 0)");
+        ctx.fillStyle = plume;
+        ctx.beginPath();
+        ctx.moveTo(e.x - e.w * 0.32, H - 30);
+        ctx.lineTo(e.x - e.w * 0.65 + Math.sin(e.phase) * 8, H - 62 - e.h);
+        ctx.lineTo(e.x + e.w * 0.65 + Math.cos(e.phase) * 8, H - 62 - e.h);
+        ctx.lineTo(e.x + e.w * 0.32, H - 30);
+        ctx.closePath();
+        ctx.fill();
+
+        // Vent chimney
+        ctx.fillStyle = "#2b1d14";
+        ctx.strokeStyle = "#c9924a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x - 24, H - 24);
+        ctx.lineTo(e.x - 14, H - 62);
+        ctx.lineTo(e.x + 14, H - 62);
+        ctx.lineTo(e.x + 24, H - 24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (e.type === "cryo") {
+        const plume = ctx.createLinearGradient(e.x, 30, e.x, 56 + e.h);
+        plume.addColorStop(0, "rgba(74, 184, 255, 0.48)");
+        plume.addColorStop(0.6, "rgba(50, 140, 210, 0.16)");
+        plume.addColorStop(1, "rgba(50, 140, 210, 0)");
+        ctx.fillStyle = plume;
+        ctx.beginPath();
+        ctx.moveTo(e.x - e.w * 0.35, 28);
+        ctx.lineTo(e.x - e.w * 0.68 + Math.sin(e.phase) * 8, 56 + e.h);
+        ctx.lineTo(e.x + e.w * 0.68 + Math.cos(e.phase) * 8, 56 + e.h);
+        ctx.lineTo(e.x + e.w * 0.35, 28);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#193044";
+        ctx.strokeStyle = "#6ec6ff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(e.x - 24, 22);
+        ctx.lineTo(e.x - 12, 56);
+        ctx.lineTo(e.x + 12, 56);
+        ctx.lineTo(e.x + 24, 22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (e.type === "core") {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, e.r * 2.1);
+        glow.addColorStop(0, "rgba(255, 216, 125, 0.95)");
+        glow.addColorStop(0.5, "rgba(255, 168, 52, 0.35)");
+        glow.addColorStop(1, "rgba(255, 168, 52, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ffca63";
+        ctx.strokeStyle = "#fff1c9";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (e.type === "mine") {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(e.phase * 0.25);
+
+        // Spikes
+        ctx.strokeStyle = "#5c6d7d";
+        ctx.lineWidth = 4;
+        for (let s = 0; s < 8; s++) {
+          const a = (Math.PI * 2 * s) / 8;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * (e.r - 4), Math.sin(a) * (e.r - 4));
+          ctx.lineTo(Math.cos(a) * (e.r + 8), Math.sin(a) * (e.r + 8));
+          ctx.stroke();
+        }
+
+        const mg = ctx.createRadialGradient(-5, -5, 3, 0, 0, e.r);
+        mg.addColorStop(0, "#4a5968");
+        mg.addColorStop(1, "#182028");
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Blinking red eye
+        const blink = 0.55 + Math.sin(e.phase * 2.6) * 0.45;
+        ctx.fillStyle = `rgba(255, 76, 76, ${blink})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawSubmarine() {
+    ctx.save();
+    ctx.translate(sub.x, sub.y);
+    ctx.rotate(sub.angle);
+
+    if (sub.invuln > 0 && Math.floor(elapsed * 18) % 2 === 0) {
+      ctx.globalAlpha = 0.55;
+    }
+
+    // Forward headlamp cone
+    const beam = ctx.createRadialGradient(28, 2, 4, 155, 2, 165);
+    beam.addColorStop(0, "rgba(255, 234, 178, 0.34)");
+    beam.addColorStop(0.55, "rgba(111, 243, 220, 0.08)");
+    beam.addColorStop(1, "rgba(111, 243, 220, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(28, -4);
+    ctx.lineTo(290, -82);
+    ctx.lineTo(290, 86);
+    ctx.lineTo(28, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Spinning brass propeller
+    const propH = 12 + Math.sin(sub.propPhase) * 6;
+    ctx.fillStyle = "#c9924a";
+    ctx.fillRect(-44, -propH * 0.5, 6, propH);
+
+    // Conning tower (steel)
+    ctx.fillStyle = "#3a5368";
+    ctx.strokeStyle = "#9bb4c7";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-14, -27, 24, 14, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Upper hull: steel (cool)
+    ctx.fillStyle = "#48657c";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 38, 19, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Lower hull: brass (warm)
+    ctx.fillStyle = "#b9803b";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 38, 19, 0, 0, Math.PI);
+    ctx.fill();
+
+    // Bimetallic seam
+    ctx.strokeStyle = "#e7b875";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(-36, 0);
+    ctx.lineTo(36, 0);
+    ctx.stroke();
+
+    // Rivets
+    ctx.fillStyle = "#2b2015";
+    for (let rx = -24; rx <= 24; rx += 12) {
+      ctx.beginPath();
+      ctx.arc(rx, 6, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer hull outline
+    ctx.strokeStyle = "#d9c2a3";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 38, 19, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Glowing portholes
+    for (const px of [18, 2, -14]) {
+      ctx.fillStyle = "#5ff0d6";
+      ctx.strokeStyle = "#e7b875";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(px, -4, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
+    drawBackground();
+    drawEntities();
+
+    // Sonar / Steam Pulse rings
+    for (const w of waves) {
+      ctx.strokeStyle = `rgba(111, 243, 220, ${w.alpha * 0.85})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    drawSubmarine();
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Subtle vignette
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.65);
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, "rgba(0, 0, 0, 0.42)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+
+    // Warm / cool ambient tint driven by sine temperature cycle
+    if (Math.abs(ambientTemp) > 0.02) {
+      const tintAlpha = Math.abs(ambientTemp) * 0.14;
+      ctx.fillStyle =
+        ambientTemp > 0
+          ? `rgba(255, 132, 42, ${tintAlpha})`
+          : `rgba(54, 148, 255, ${tintAlpha})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const rawDt = (now - lastTime) / 1000;
+    lastTime = now;
+    const clampedDt = Math.max(0, Math.min(rawDt, MAX_DT));
+    accumulator += clampedDt;
+
+    while (accumulator >= FIXED_STEP) {
+      update(FIXED_STEP);
+      accumulator -= FIXED_STEP;
+    }
+
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  startBtn.addEventListener("click", startGame);
+  resumeBtn.addEventListener("click", togglePause);
+  nextLevelBtn.addEventListener("click", advanceLevel);
+  victoryRestartBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+
+  initAmbient();
+  resetGame();
+  updateHUD();
+  requestAnimationFrame((t) => {
+    lastTime = t;
+    requestAnimationFrame(loop);
+  });
+})();

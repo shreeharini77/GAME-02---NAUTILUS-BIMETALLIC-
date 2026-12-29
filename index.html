@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nautilus Bimetallic</title>
+  <link rel="stylesheet" href="Style.css" />
+</head>
+<body>
+  <div class="cabinet">
+    <header class="hud-bar hud-top" aria-label="Primary telemetry">
+      <div class="hud-plate">
+        <span class="hud-label">DEPTH</span>
+        <span class="hud-value" id="hudDepth">0000m</span>
+      </div>
+
+      <div class="hud-plate hud-wide">
+        <div class="hud-row">
+          <span class="hud-label">HULL INTEGRITY</span>
+          <span class="hud-value" id="hudHullText">100%</span>
+        </div>
+        <div class="gauge">
+          <div class="gauge-fill gauge-hull" id="hudHullBar"></div>
+        </div>
+      </div>
+
+      <div class="hud-plate hud-wide">
+        <div class="hud-row">
+          <span class="hud-label">BIMETALLIC BALANCE</span>
+          <span class="hud-value" id="hudTempState">NOMINAL</span>
+        </div>
+        <div class="gauge gauge-bimetallic">
+          <div class="bimetallic-center"></div>
+          <div class="bimetallic-ambient" id="hudAmbientBand"></div>
+          <div class="bimetallic-needle" id="hudTempNeedle"></div>
+        </div>
+        <div class="hud-row">
+          <span class="hud-label" id="hudCyclePhase">EQUILIBRIUM</span>
+          <span class="hud-label" id="hudCycleVal">+0%</span>
+        </div>
+      </div>
+
+      <div class="hud-plate">
+        <span class="hud-label">SALVAGE</span>
+        <span class="hud-value hud-amber" id="hudScore">000</span>
+      </div>
+    </header>
+
+    <main class="viewport">
+      <canvas id="gameCanvas" width="960" height="600"></canvas>
+
+      <div class="overlay" id="titleOverlay">
+        <div class="panel">
+          <div class="crest">BIMETALLIC CLASS • MK IV</div>
+          <h1>NAUTILUS</h1>
+          <p class="subtitle">
+            Pilot the riveted brass-and-steel submersible through the abyssal trench.
+            Harvest amber cores, survive mines, and balance hull temperature between
+            thermal vents and cryo currents.
+          </p>
+          <div class="controls-grid">
+            <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> Pilot</span>
+            <span><kbd>SPACE</kbd> Steam Pulse</span>
+            <span><kbd>P</kbd> Pause</span>
+            <span><kbd>R</kbd> Restart</span>
+          </div>
+          <button id="startBtn" type="button">DIVE INTO THE ABYSS</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="panel panel-compact">
+          <h2>PAUSED</h2>
+          <p class="subtitle">Pressure seals holding.</p>
+          <button id="resumeBtn" type="button">RESUME</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="levelCompleteOverlay">
+        <div class="panel panel-compact">
+          <div class="crest" id="levelCompleteCrest">SECTOR 1 CLEARED</div>
+          <h2>LEVEL COMPLETE</h2>
+          <p class="subtitle">Pressure seals reinforced. Ready for deeper trench descent.</p>
+          <div class="stats-row">
+            <div><span class="hud-label">DEPTH</span><strong id="lcDepth">0m</strong></div>
+            <div><span class="hud-label">SALVAGE</span><strong id="lcScore">0</strong></div>
+          </div>
+          <button id="nextLevelBtn" type="button">NEXT SECTOR</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="victoryOverlay">
+        <div class="panel panel-compact">
+          <div class="crest">ABYSS CONQUERED</div>
+          <h2>VICTORY</h2>
+          <p class="subtitle">The Nautilus Bimetallic reached the trench floor intact.</p>
+          <div class="stats-row">
+            <div><span class="hud-label">DEPTH</span><strong id="vicDepth">0m</strong></div>
+            <div><span class="hud-label">SALVAGE</span><strong id="vicScore">0</strong></div>
+            <div><span class="hud-label">BEST</span><strong id="vicBest">0</strong></div>
+          </div>
+          <button id="victoryRestartBtn" type="button">PLAY AGAIN</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="panel panel-compact">
+          <div class="crest">HULL BREACHED</div>
+          <h2>LOST AT DEPTH</h2>
+          <div class="stats-row">
+            <div><span class="hud-label">DEPTH</span><strong id="finalDepth">0m</strong></div>
+            <div><span class="hud-label">SALVAGE</span><strong id="finalScore">0</strong></div>
+            <div><span class="hud-label">BEST</span><strong id="finalBest">0</strong></div>
+          </div>
+          <button id="restartBtn" type="button">REDEPLOY</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="hud-bar hud-bottom" aria-label="Secondary telemetry">
+      <div class="hud-plate hud-pulse">
+        <span class="hud-label">STEAM PULSE [SPACE]</span>
+        <div class="gauge">
+          <div class="gauge-fill gauge-pulse" id="hudPulseBar"></div>
+        </div>
+      </div>
+
+      <div class="hud-plate hud-status">
+        <span class="status-dot" id="hudStatusDot"></span>
+        <span id="hudStatusText">STANDBY</span>
+      </div>
+
+      <div class="hud-plate">
+        <span class="hud-label">BEST</span>
+        <span class="hud-value" id="hudBest">000</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
