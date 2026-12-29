@@ -140,11 +140,11 @@
     PAUSED: "PAUSED",
   });
 
-  // Level definitions: 2 rigs -> 3 rigs -> 4 rigs
+  // Level definitions: 2 rigs -> 3 rigs -> 4 rigs (tuned for fair play)
   const LEVELS = [
-    { num: 1, count: 2, depth: 250, min: -90, max: 90, tol: 22, freq: 0.38, magnets: 0 },
-    { num: 2, count: 3, depth: 600, min: -80, max: 80, tol: 18, freq: 0.48, magnets: 1 },
-    { num: 3, count: 4, depth: 1000, min: -75, max: 75, tol: 19, freq: 0.68, magnets: 2 },
+    { num: 1, count: 2, depth: 250, min: -92, max: 92, tol: 24, freq: 0.36, magnets: 0 },
+    { num: 2, count: 3, depth: 600, min: -86, max: 86, tol: 21, freq: 0.44, magnets: 1 },
+    { num: 3, count: 4, depth: 1000, min: -88, max: 88, tol: 25, freq: 0.50, magnets: 1 },
   ];
 
   const FIXED_STEP = 1 / 60;
@@ -539,7 +539,7 @@
 
     // Gentle, single shared hull drain (never stacked per rig; Level 1 has no stress drain)
     if (anyOverStress && levelIdx > 0 && invuln <= 0) {
-      hull = clamp(hull - 4 * dt, 0, 100, 0);
+      hull = clamp(hull - 2.5 * dt, 0, 100, 0);
     }
 
     // Moving magnets in edged depth bands (AABB hit on unlocked rig > 60 ballast)
@@ -557,8 +557,8 @@
           m.y + m.h * 0.5 > r.y - 20 &&
           m.y - m.h * 0.5 < r.y + r.h;
         if (hit && invuln <= 0) {
-          invuln = 0.85;
-          hull = clamp(hull - 14, 0, 100, 0);
+          invuln = 1.0;
+          hull = clamp(hull - 10, 0, 100, 0);
           r.ballast = clamp(r.ballast - 18, 0, 100, 50);
           shake = 9;
           SFX.crack();
