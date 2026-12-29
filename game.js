@@ -224,6 +224,13 @@
       entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0, vx: -90 });
       entities.push({ type: "vent", x: 460, y: H - 62, w: 72, h: 165, phase: 0, vx: -85 });
       entities.push({ type: "vent", x: 760, y: H - 62, w: 72, h: 175, phase: 1.4, vx: -85 });
+    } else if (level === 2) {
+      // Level 2: 3 rigs, tighter thresholds, slow horizontal gradient, moderate air
+      rig.min = -65;
+      rig.max = 65;
+      entities.push({ type: "vent", x: 400, y: H - 62, w: 66, h: 155, phase: 0, vx: -95 });
+      entities.push({ type: "vent", x: 640, y: H - 62, w: 66, h: 170, phase: 1.2, vx: -95 });
+      entities.push({ type: "vent", x: 880, y: H - 62, w: 66, h: 160, phase: 2.4, vx: -95 });
     } else {
       rig.min = -85;
       rig.max = 85;
@@ -517,8 +524,8 @@
     rig.bendAngle = Number((-(ambientTemp * 0.7 + (sub.temp / 100) * 0.6) * 28).toFixed(1));
 
     // Hold strip tip inside target bracket for 0.35s to LOCK with sparks
-    // Level 1 uses wide thresholds (±55) to learn
-    const lockTolerance = level === 1 ? 55 : 35;
+    // Level 1 uses wide thresholds (±55); Level 2 tightens to ±24
+    const lockTolerance = level === 1 ? 55 : level === 2 ? 24 : 35;
     const tipInBracket =
       rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= lockTolerance;
     const prevLatch = rig.latch;
@@ -752,8 +759,17 @@
 
   function drawBackground() {
     // Level 1 uses flat no-gradient abyssal background for clean readability
+    // Level 2 uses 1 slow horizontal gradient
     if (level === 1) {
       ctx.fillStyle = "#081724";
+      ctx.fillRect(0, 0, W, H);
+    } else if (level === 2) {
+      const shift = Math.sin(elapsed * 0.25) * 180;
+      const hGrad = ctx.createLinearGradient(shift, 0, W + shift, 0);
+      hGrad.addColorStop(0, "#0b2438");
+      hGrad.addColorStop(0.5, "#061522");
+      hGrad.addColorStop(1, "#0d202e");
+      ctx.fillStyle = hGrad;
       ctx.fillRect(0, 0, W, H);
     } else {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
