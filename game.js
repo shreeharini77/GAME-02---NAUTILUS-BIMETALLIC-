@@ -823,6 +823,157 @@
     ctx.restore();
   }
 
+  function drawBrassChamber() {
+    const cx = 18;
+    const cy = H - 152;
+    const cw = 184;
+    const ch = 104;
+
+    ctx.save();
+
+    // Chamber outer brass frame
+    const frameGrad = ctx.createLinearGradient(cx, cy, cx, cy + ch);
+    frameGrad.addColorStop(0, "#d9a65d");
+    frameGrad.addColorStop(0.5, "#8f5e27");
+    frameGrad.addColorStop(1, "#523514");
+    ctx.fillStyle = frameGrad;
+    ctx.strokeStyle = "#f0c98a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx, cy, cw, ch, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Corner rivets
+    ctx.fillStyle = "#2e1c0c";
+    for (const [rx, ry] of [
+      [cx + 8, cy + 8],
+      [cx + cw - 8, cy + 8],
+      [cx + 8, cy + ch - 8],
+      [cx + cw - 8, cy + ch - 8],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Inner recessed glass cavity for dual Bézier bimetallic strip
+    const gx = cx + 12;
+    const gy = cy + 16;
+    const gw = 128;
+    const gh = 74;
+
+    ctx.fillStyle = "#061019";
+    ctx.fillRect(gx, gy, gw, gh);
+
+    // Blue-to-orange thermal calibration grid
+    const gridGrad = ctx.createLinearGradient(gx, gy, gx + gw, gy);
+    gridGrad.addColorStop(0, "rgba(64, 158, 255, 0.28)");
+    gridGrad.addColorStop(0.5, "rgba(180, 200, 220, 0.14)");
+    gridGrad.addColorStop(1, "rgba(255, 136, 48, 0.28)");
+    ctx.strokeStyle = gridGrad;
+    ctx.lineWidth = 1;
+    for (let x = gx + 16; x < gx + gw; x += 16) {
+      ctx.beginPath();
+      ctx.moveTo(x, gy);
+      ctx.lineTo(x, gy + gh);
+      ctx.stroke();
+    }
+    for (let y = gy + 18; y < gy + gh; y += 18) {
+      ctx.beginPath();
+      ctx.moveTo(gx, y);
+      ctx.lineTo(gx + gw, y);
+      ctx.stroke();
+    }
+
+    // Dual quadratic Bézier strip bending with combined thermal state
+    const bendInput = Math.max(-1, Math.min(1, ambientTemp * 0.7 + (sub.temp / 100) * 0.6));
+    const midX = gx + gw * 0.5;
+    const anchorY = gy + gh * 0.5;
+    const bendOffset = -bendInput * 28; // negative bends up (expansion)
+
+    // Upper steel strip (cool blue)
+    ctx.strokeStyle = "#5cb6ff";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(gx + 10, anchorY - 3);
+    ctx.quadraticCurveTo(midX, anchorY - 3 + bendOffset, gx + gw - 10, anchorY - 3);
+    ctx.stroke();
+
+    // Lower brass strip (warm orange)
+    ctx.strokeStyle = "#ff9638";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(gx + 10, anchorY + 3);
+    ctx.quadraticCurveTo(midX, anchorY + 3 + bendOffset, gx + gw - 10, anchorY + 3);
+    ctx.stroke();
+
+    // Anchor clamps
+    ctx.fillStyle = "#c9924a";
+    ctx.fillRect(gx + 5, anchorY - 9, 8, 18);
+    ctx.fillRect(gx + gw - 13, anchorY - 9, 8, 18);
+
+    // Glass border & label
+    ctx.strokeStyle = "rgba(231, 184, 117, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(gx, gy, gw, gh);
+
+    ctx.fillStyle = "#f0d3a2";
+    ctx.font = "bold 9px Consolas, monospace";
+    ctx.fillText("BIMETALLIC CHAMBER", gx + 6, cy + 12);
+
+    // Vertical water gauge tube on the right side of the chamber
+    const wx = gx + gw + 10;
+    const wy = gy;
+    const ww = 22;
+    const wh = gh;
+
+    ctx.fillStyle = "#040c14";
+    ctx.strokeStyle = "#c9924a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(wx, wy, ww, wh, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Water level reflects depth progress + gentle wave meniscus
+    const maxDepth = LEVEL_TARGETS[LEVEL_TARGETS.length - 1];
+    const fillRatio = Math.max(0.18, Math.min(0.95, 0.22 + (depth / maxDepth) * 0.72));
+    const fillH = wh * fillRatio;
+    const fillTop = wy + wh - fillH;
+
+    const waterGrad = ctx.createLinearGradient(wx, fillTop, wx, wy + wh);
+    waterGrad.addColorStop(0, "rgba(79, 224, 210, 0.9)");
+    waterGrad.addColorStop(1, "rgba(24, 98, 152, 0.92)");
+    ctx.fillStyle = waterGrad;
+    ctx.beginPath();
+    ctx.roundRect(wx + 2, fillTop, ww - 4, fillH - 2, 3);
+    ctx.fill();
+
+    // Animated meniscus highlight
+    const waveY = fillTop + Math.sin(elapsed * 4) * 1.4;
+    ctx.strokeStyle = "rgba(210, 252, 255, 0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(wx + 3, waveY);
+    ctx.lineTo(wx + ww - 3, waveY);
+    ctx.stroke();
+
+    // Gauge tick marks
+    ctx.strokeStyle = "rgba(240, 201, 138, 0.6)";
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 4; i++) {
+      const ty = wy + (wh * i) / 5;
+      ctx.beginPath();
+      ctx.moveTo(wx + 2, ty);
+      ctx.lineTo(wx + 8, ty);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (shake > 0) {
@@ -869,6 +1020,8 @@
           : `rgba(54, 148, 255, ${tintAlpha})`;
       ctx.fillRect(0, 0, W, H);
     }
+
+    drawBrassChamber();
 
     ctx.restore();
   }
