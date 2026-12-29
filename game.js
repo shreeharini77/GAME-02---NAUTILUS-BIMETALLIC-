@@ -144,7 +144,7 @@
   const LEVELS = [
     { num: 1, count: 2, depth: 250, min: -92, max: 92, tol: 24, freq: 0.36, magnets: 0 },
     { num: 2, count: 3, depth: 600, min: -86, max: 86, tol: 21, freq: 0.44, magnets: 1 },
-    { num: 3, count: 4, depth: 1000, min: -88, max: 88, tol: 25, freq: 0.50, magnets: 1 },
+    { num: 3, count: 4, depth: 1000, min: -92, max: 92, tol: 30, freq: 0.40, magnets: 0 },
   ];
 
   const FIXED_STEP = 1 / 60;
@@ -539,7 +539,7 @@
 
     // Gentle, single shared hull drain (never stacked per rig; Level 1 has no stress drain)
     if (anyOverStress && levelIdx > 0 && invuln <= 0) {
-      hull = clamp(hull - 2.5 * dt, 0, 100, 0);
+      hull = clamp(hull - 1.5 * dt, 0, 100, 0);
     }
 
     // Moving magnets in edged depth bands (AABB hit on unlocked rig > 60 ballast)
