@@ -462,14 +462,14 @@
     if (shake > 0) shake = Math.max(0, shake - dt * 24);
     pulseCharge = clamp(pulseCharge + dt * 16, 0, 100, 100);
 
-    // Direct W/S or ArrowUp/Down ballast tuning on selected rig
+    // Direct W/S or ArrowUp/Down tuning: UP bends strip UP, DOWN bends strip DOWN
     const active = rigs[selectedRig];
     if (active && active.latch !== "LOCKED") {
       if (keys["ArrowUp"] || keys["KeyW"]) {
-        active.ballast = clamp(active.ballast - 58 * dt, 0, 100, 50);
+        active.ballast = clamp(active.ballast + 62 * dt, 0, 100, 50);
       }
       if (keys["ArrowDown"] || keys["KeyS"]) {
-        active.ballast = clamp(active.ballast + 58 * dt, 0, 100, 50);
+        active.ballast = clamp(active.ballast - 62 * dt, 0, 100, 50);
       }
     }
 
@@ -889,12 +889,12 @@
 
     // Up / Down directional guide arrow above selected unlocked rig
     if (isSelected && !isLocked && state === STATES.PLAYING) {
-      const needCool = r.heat > r.target;
+      const goUp = r.heat < r.target; // target is higher -> press UP
       const ax = r.x + r.w * 0.5;
       const ay = r.y - 24 + Math.sin(elapsed * 6) * 4;
-      ctx.fillStyle = needCool ? "#5cb6ff" : "#ff9638";
+      ctx.fillStyle = goUp ? "#ff9638" : "#5cb6ff";
       ctx.beginPath();
-      if (needCool) {
+      if (goUp) {
         ctx.moveTo(ax, ay - 10);
         ctx.lineTo(ax - 8, ay + 4);
         ctx.lineTo(ax + 8, ay + 4);
