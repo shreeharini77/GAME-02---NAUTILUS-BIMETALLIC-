@@ -193,7 +193,10 @@
       togglePause();
     } else if (
       code === "KeyR" &&
-      (state === STATES.GAME_OVER || state === STATES.VICTORY || state === STATES.PAUSED)
+      (state === STATES.PLAYING ||
+        state === STATES.GAME_OVER ||
+        state === STATES.VICTORY ||
+        state === STATES.PAUSED)
     ) {
       startGame();
     } else if (code === "Enter" && state === STATES.MENU) {
@@ -279,13 +282,20 @@
   }
 
   function resetGame() {
+    // Reset cycle, ballast, heat/beat, latches, gate, gradients (level), hull, and guide
     elapsed = 0;
+    ambientTemp = 0;
     depth = 0;
     score = 0;
     level = 1;
     shake = 0;
     accumulator = 0;
     spawnTimer = 0.6;
+    ballastTarget = null;
+    level1LockDoneTimer = 0;
+    gateCharge = 0;
+    gateOpen = 0;
+
     sub.x = 190;
     sub.y = H * 0.5;
     sub.vx = 0;
@@ -295,6 +305,15 @@
     sub.temp = 0;
     sub.pulse = 100;
     sub.invuln = 0;
+
+    rig.x = Math.round(sub.x);
+    rig.y = Math.round(sub.y);
+    rig.ballast = 50;
+    rig.heat = 0;
+    rig.target = 0;
+    rig.bendAngle = 0;
+    rig.latch = "OPEN";
+    rig.latchHold = 0;
     entities = [];
     particles = [];
     waves = [];
