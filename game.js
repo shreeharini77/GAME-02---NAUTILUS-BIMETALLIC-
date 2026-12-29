@@ -346,7 +346,20 @@
         phase: Math.random() * Math.PI * 2,
         vx: -(115 + Math.random() * 55) * speedScale,
       });
-    } else if (roll < 0.83) {
+    } else if (roll < 0.78) {
+      entities.push({
+        type: "magnet",
+        x: W + 60,
+        y: 190 + Math.random() * 220,
+        w: 44,
+        h: 30,
+        bandMin: 120 + Math.random() * 90,
+        bandMax: 370 + Math.random() * 110,
+        vy: (Math.random() < 0.5 ? 1 : -1) * (85 + Math.random() * 45),
+        vx: -105 * speedScale,
+        phase: 0,
+      });
+    } else if (roll < 0.90) {
       entities.push({
         type: "vent",
         x: W + 70,
@@ -578,6 +591,63 @@
           entities.splice(i, 1);
           continue;
         }
+      } else if (e.type === "magnet") {
+        // Patrol vertically within edged depth band
+        e.y += e.vy * dt;
+        if (e.y - e.h * 0.5 < e.bandMin) {
+          e.y = e.bandMin + e.h * 0.5;
+          e.vy = Math.abs(e.vy);
+        } else if (e.y + e.h * 0.5 > e.bandMax) {
+          e.y = e.bandMax - e.h * 0.5;
+          e.vy = -Math.abs(e.vy);
+        }
+
+        // AABB collision check with submarine rig
+        const subHalfW = 34;
+        const subHalfH = 18;
+        const hit =
+          Math.abs(sub.x - e.x) < subHalfW + e.w * 0.5 &&
+          Math.abs(sub.y - e.y) < subHalfH + e.h * 0.5;
+
+        if (hit && rig.latch !== "LOCKED" && rig.ballast > 60) {
+          // Unlocked rig with >60 ballast: cuts hull & ballast
+          damageHull(16);
+          const nextBallast = Math.max(10, rig.ballast - 22);
+          setBallastPreset(nextBallast);
+          burst(e.x, e.y, "#ff5d5d", 14);
+          entities.splice(i, 1);
+          continue;
+        }
+      } else if (e.type === "magnet") {
+        // Edged depth band rails
+        ctx.save();
+        ctx.strokeStyle = "rgba(110, 198, 255, 0.28)";
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(e.x - 28, e.bandMin);
+        ctx.lineTo(e.x + 28, e.bandMin);
+        ctx.moveTo(e.x - 28, e.bandMax);
+        ctx.lineTo(e.x + 28, e.bandMax);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Magnet body (blue N / red S poles)
+        const mx = e.x - e.w * 0.5;
+        const my = e.y - e.h * 0.5;
+        ctx.fillStyle = "#2b7bb9";
+        ctx.fillRect(mx, my, e.w * 0.5, e.h);
+        ctx.fillStyle = "#c94a4a";
+        ctx.fillRect(mx + e.w * 0.5, my, e.w * 0.5, e.h);
+        ctx.strokeStyle = "#e7b875";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(mx, my, e.w, e.h);
+
+        ctx.fillStyle = "#f2f7fb";
+        ctx.font = "bold 11px Consolas, monospace";
+        ctx.fillText("N", mx + 7, e.y + 4);
+        ctx.fillText("S", mx + e.w - 14, e.y + 4);
+        ctx.restore();
       } else if (e.type === "vent") {
         // Heats the brass half of the bimetallic strip
         if (Math.abs(sub.x - e.x) < e.w * 0.65 && sub.y > H - 62 - e.h) {
