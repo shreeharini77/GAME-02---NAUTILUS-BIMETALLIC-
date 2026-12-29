@@ -76,6 +76,23 @@ body {
   flex: 1.4;
 }
 
+.hud-ballast {
+  min-width: 170px;
+}
+
+.ballast-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.mini-btn {
+  flex: 1;
+  padding: 4px 0;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  border-radius: 5px;
+}
+
 .hud-status {
   flex-direction: row;
   align-items: center;

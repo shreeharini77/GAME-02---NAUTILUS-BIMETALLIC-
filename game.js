@@ -65,6 +65,34 @@
   const FIXED_STEP = 1 / TARGET_FPS;
   const MAX_DT = 0.05; // clamped dt
 
+  const BALLAST_PRESETS = [20, 40, 65, 90];
+  let ballastTarget = null; // null when steering directly with W/S or Arrows
+
+  function setBallastPreset(pct) {
+    const clamped = Math.max(0, Math.min(100, pct));
+    ballastTarget = clamped;
+    rig.ballast = clamped;
+  }
+
+  // Ballast preset buttons (1-4)
+  document.querySelectorAll(".mini-btn[data-ballast]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setBallastPreset(Number(btn.dataset.ballast));
+    });
+  });
+
+  // Mouse wheel scroll adjusts ballast smoothly
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const base = ballastTarget === null ? rig.ballast : ballastTarget;
+      const delta = e.deltaY > 0 ? 6 : -6;
+      setBallastPreset(base + delta);
+    },
+    { passive: false }
+  );
+
   // Input state
   const keys = Object.create(null);
   window.addEventListener("keydown", (e) => {
@@ -74,7 +102,11 @@
     }
     keys[code] = true;
 
-    if (code === "Space" && state === STATES.PLAYING) {
+    if (code === "Digit1") setBallastPreset(BALLAST_PRESETS[0]);
+    else if (code === "Digit2") setBallastPreset(BALLAST_PRESETS[1]);
+    else if (code === "Digit3") setBallastPreset(BALLAST_PRESETS[2]);
+    else if (code === "Digit4") setBallastPreset(BALLAST_PRESETS[3]);
+    else if (code === "Space" && state === STATES.PLAYING) {
       triggerPulse();
     } else if (code === "KeyP" && (state === STATES.PLAYING || state === STATES.PAUSED)) {
       togglePause();
@@ -131,7 +163,9 @@
     max: 85, // safe max heat
     bendAngle: 0, // degrees
     latch: "OPEN", // "OPEN" | "LOCKED"
+    latchHold: 0, // seconds held inside target bracket (lock at 0.35s)
   };
+  const LATCH_HOLD_REQUIRED = 0.35;
 
   let entities = [];
   let particles = [];
@@ -380,13 +414,29 @@
     let iy = 0;
     if (keys["ArrowLeft"] || keys["KeyA"]) ix -= 1;
     if (keys["ArrowRight"] || keys["KeyD"]) ix += 1;
-    if (keys["ArrowUp"] || keys["KeyW"]) iy -= 1;
-    if (keys["ArrowDown"] || keys["KeyS"]) iy += 1;
+    if (keys["ArrowUp"] || keys["KeyW"]) {
+      iy -= 1;
+      ballastTarget = null;
+    }
+    if (keys["ArrowDown"] || keys["KeyS"]) {
+      iy += 1;
+      ballastTarget = null;
+    }
+
+    const minY = 58;
+    const maxY = H - 58;
 
     const agility = 1 - Math.min(Math.abs(sub.temp) / 260, 0.35);
     const accel = 760 * agility;
     sub.vx += ix * accel * dt;
     sub.vy += iy * accel * dt;
+
+    // Smoothly steer toward ballast preset target (buttons / 1-4 / scroll)
+    if (ballastTarget !== null) {
+      const targetY = minY + (ballastTarget / 100) * (maxY - minY);
+      const err = targetY - sub.y;
+      sub.vy += err * 5.2 * dt;
+    }
 
     // Water drag
     const drag = Math.pow(0.08, dt);
@@ -397,8 +447,6 @@
     sub.y += sub.vy * dt;
 
     // Keep within trench walls
-    const minY = 58;
-    const maxY = H - 58;
     if (sub.y < minY) {
       sub.y = minY;
       sub.vy = Math.abs(sub.vy) * 0.35;
@@ -418,7 +466,10 @@
     ambientTemp = Math.sin(elapsed * AMBIENT_FREQ);
 
     // Subtle abyssal drift coupled to ambient sine temperature
-    sub.temp += ambientTemp * 11 * dt;
+    // High ballast (>50%) heats faster; low ballast (<50%) cools faster
+    const ballastFactor = (rig.ballast - 50) / 50; // -1 (low/cool) .. +1 (high/heat)
+    sub.temp += (ambientTemp * 11 + ballastFactor * 26) * dt;
+    sub.temp = Math.max(-100, Math.min(100, sub.temp));
     sub.temp *= Math.pow(0.75, dt);
 
     // Sync explicit rig state
@@ -428,10 +479,25 @@
     rig.heat = Math.round(sub.temp);
     rig.target = Math.round(ambientTemp * 30);
     rig.bendAngle = Number((-(ambientTemp * 0.7 + (sub.temp / 100) * 0.6) * 28).toFixed(1));
-    rig.latch =
-      rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= 35
-        ? "LOCKED"
-        : "OPEN";
+
+    // Hold strip tip inside target bracket for 0.35s to LOCK with sparks
+    const tipInBracket =
+      rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= 35;
+    const prevLatch = rig.latch;
+    if (tipInBracket) {
+      rig.latchHold = Math.min(LATCH_HOLD_REQUIRED, rig.latchHold + dt);
+      if (rig.latchHold >= LATCH_HOLD_REQUIRED) {
+        rig.latch = "LOCKED";
+        if (prevLatch !== "LOCKED") {
+          // Emit spark burst at the brass chamber latch bracket
+          burst(18 + 12 + 64, H - 152 + 16 + 37, "#ffe066", 16);
+          burst(18 + 12 + 64, H - 152 + 16 + 37, "#3fe0c5", 8);
+        }
+      }
+    } else {
+      rig.latchHold = 0;
+      rig.latch = "OPEN";
+    }
 
     // Spawn entities
     spawnTimer -= dt;
@@ -938,6 +1004,50 @@
     ctx.fillStyle = "#c9924a";
     ctx.fillRect(gx + 5, anchorY - 9, 8, 18);
     ctx.fillRect(gx + gw - 13, anchorY - 9, 8, 18);
+
+    // Latch bracket + green target icon at center of the strip
+    const targetY = anchorY - (rig.target / 100) * 28;
+    const isLocked = rig.latch === "LOCKED";
+    const holdRatio = Math.max(0, Math.min(1, rig.latchHold / LATCH_HOLD_REQUIRED));
+
+    // Bracket jaws
+    ctx.strokeStyle = isLocked ? "#3fe0c5" : "#d9a65d";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(midX - 10, targetY - 12);
+    ctx.lineTo(midX - 10, targetY - 6);
+    ctx.moveTo(midX + 10, targetY - 12);
+    ctx.lineTo(midX + 10, targetY - 6);
+    ctx.moveTo(midX - 10, targetY + 12);
+    ctx.lineTo(midX - 10, targetY + 6);
+    ctx.moveTo(midX + 10, targetY + 12);
+    ctx.lineTo(midX + 10, targetY + 6);
+    ctx.stroke();
+
+    // Green target icon (diamond + dot)
+    ctx.save();
+    ctx.translate(midX, targetY);
+    ctx.fillStyle = isLocked ? "rgba(63, 224, 197, 0.35)" : "rgba(64, 232, 130, 0.22)";
+    ctx.strokeStyle = isLocked ? "#3fe0c5" : "#40e882";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(6, 0);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(-6, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Hold-to-lock progress ring (0 -> 0.35s)
+    if (holdRatio > 0 && !isLocked) {
+      ctx.strokeStyle = "#ffe066";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * holdRatio);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // Glass border & label
     ctx.strokeStyle = "rgba(231, 184, 117, 0.55)";
