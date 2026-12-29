@@ -361,3 +361,76 @@ button:active {
   font-size: 20px;
   color: var(--text);
 }
+
+.step-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+}
+
+.step-badge {
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-family: "Consolas", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #06131c;
+  background: linear-gradient(180deg, #6ff3dc, #3fe0c5);
+  box-shadow: 0 0 12px rgba(63, 224, 197, 0.45);
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.step-line {
+  width: 24px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--brass-light);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.overlay:not(.hidden) .step-badge.step-1 {
+  animation: stepPop 0.45s ease 0.1s forwards;
+}
+.overlay:not(.hidden) .step-line.step-1 {
+  animation: stepGrow 0.35s ease 0.45s forwards;
+}
+.overlay:not(.hidden) .step-badge.step-2 {
+  animation: stepPop 0.45s ease 0.7s forwards;
+}
+.overlay:not(.hidden) .step-line.step-2 {
+  animation: stepGrow 0.35s ease 1.05s forwards;
+}
+.overlay:not(.hidden) .step-badge.step-3 {
+  animation: stepPop 0.45s ease 1.3s forwards;
+}
+
+@keyframes stepPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) translateY(6px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes stepGrow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}

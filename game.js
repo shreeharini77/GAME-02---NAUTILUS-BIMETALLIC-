@@ -268,6 +268,16 @@
     updateHUD();
   }
 
+  function retryCurrentLevel() {
+    hull = 100;
+    shake = 0;
+    ambientTemp = 0;
+    buildLevel(levelIdx);
+    state = STATES.PLAYING;
+    hideAllOverlays();
+    updateHUD();
+  }
+
   function advanceLevel() {
     if (levelIdx + 1 >= LEVELS.length) return;
     hull = clamp(hull + 25, 0, 100, 100);
@@ -390,11 +400,12 @@
       triggerSteamPulse();
     } else if (code === "KeyP" && (state === STATES.PLAYING || state === STATES.PAUSED)) {
       togglePause();
+    } else if (code === "KeyR" && state === STATES.GAME_OVER) {
+      retryCurrentLevel();
     } else if (
       code === "KeyR" &&
       (state === STATES.PLAYING ||
         state === STATES.PAUSED ||
-        state === STATES.GAME_OVER ||
         state === STATES.VICTORY)
     ) {
       startGame();
@@ -438,7 +449,7 @@
   resumeBtn.addEventListener("click", togglePause);
   nextLevelBtn.addEventListener("click", advanceLevel);
   victoryRestartBtn.addEventListener("click", startGame);
-  restartBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", retryCurrentLevel);
   if (hudRestartBtn) hudRestartBtn.addEventListener("click", startGame);
 
   function update(dt) {
