@@ -166,6 +166,7 @@
     latchHold: 0, // seconds held inside target bracket (lock at 0.35s)
   };
   const LATCH_HOLD_REQUIRED = 0.35;
+  let level1LockDoneTimer = 0; // auto-advance after locking on Level 1
 
   let entities = [];
   let particles = [];
@@ -482,7 +483,19 @@
     sub.temp = Math.max(-100, Math.min(100, sub.temp));
     sub.temp *= Math.pow(0.75, dt);
 
-    // Sync explicit rig state
+    // Auto-advance from Level 1 after locking the latch briefly
+    if (level === 1) {
+      if (rig.latch === "LOCKED") {
+        level1LockDoneTimer += dt;
+        if (level1LockDoneTimer >= 1.2) {
+          level1LockDoneTimer = 0;
+          completeLevel();
+          return;
+        }
+      } else {
+        level1LockDoneTimer = 0;
+      }
+    }
     rig.x = Math.round(sub.x);
     rig.y = Math.round(sub.y);
     rig.ballast = Math.max(0, Math.min(100, Math.round(((sub.y - minY) / (maxY - minY)) * 100)));
@@ -1151,6 +1164,64 @@
     ctx.restore();
   }
 
+  function drawLevel1Guide() {
+    if (level !== 1 || state !== STATES.PLAYING) return;
+
+    ctx.save();
+
+    // 1. Pulsing cyan sonar ring around the submarine
+    const pulseR = 46 + ((elapsed * 42) % 38);
+    const pulseA = Math.max(0, 1 - (pulseR - 46) / 38) * 0.7;
+    ctx.strokeStyle = `rgba(63, 224, 197, ${pulseA})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sub.x, sub.y, pulseR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 2. Up / Down arrow next to the submarine toward thermal target
+    const diff = rig.heat - rig.target;
+    if (Math.abs(diff) > 10) {
+      const goUp = diff > 0; // high heat -> move up (lower ballast) to cool
+      const ax = sub.x + 56;
+      const ay = sub.y + Math.sin(elapsed * 7) * 5;
+      ctx.fillStyle = "#3fe0c5";
+      ctx.beginPath();
+      if (goUp) {
+        ctx.moveTo(ax, ay - 12);
+        ctx.lineTo(ax - 8, ay + 4);
+        ctx.lineTo(ax + 8, ay + 4);
+      } else {
+        ctx.moveTo(ax, ay + 12);
+        ctx.lineTo(ax - 8, ay - 4);
+        ctx.lineTo(ax + 8, ay - 4);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3. Hint banner at top center
+    const hintText =
+      rig.latch === "LOCKED"
+        ? "LATCH LOCKED! AUTO-ADVANCING..."
+        : "GUIDE: Use W/S, 1-4, or Scroll to align strip with the green target & hold 0.35s";
+    ctx.font = "bold 12px Consolas, monospace";
+    const tw = ctx.measureText(hintText).width;
+    const bx = (W - tw) / 2 - 16;
+    const by = 18;
+    ctx.fillStyle = "rgba(6, 18, 28, 0.85)";
+    ctx.strokeStyle = rig.latch === "LOCKED" ? "#40e882" : "#3fe0c5";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw + 32, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = rig.latch === "LOCKED" ? "#40e882" : "#9ff7ea";
+    ctx.fillText(hintText, bx + 16, by + 18);
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (shake > 0) {
@@ -1199,6 +1270,7 @@
     }
 
     drawBrassChamber();
+    drawLevel1Guide();
 
     ctx.restore();
   }
