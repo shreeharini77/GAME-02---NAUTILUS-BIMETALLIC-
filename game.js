@@ -8,6 +8,9 @@
   const H = canvas.height; // 600
 
   // HUD elements
+  const hudLevel = document.getElementById("hudLevel");
+  const hudLatched = document.getElementById("hudLatched");
+  const hudRestartBtn = document.getElementById("hudRestartBtn");
   const hudDepth = document.getElementById("hudDepth");
   const hudHullText = document.getElementById("hudHullText");
   const hudHullBar = document.getElementById("hudHullBar");
@@ -736,6 +739,13 @@
   }
 
   function updateHUD() {
+    const levelRigTotal = level === 1 ? 2 : level === 2 ? 3 : 4;
+    const latchedCount = Math.min(
+      levelRigTotal,
+      Math.floor(gateCharge * levelRigTotal + (rig.latch === "LOCKED" ? 0.5 : 0))
+    );
+    hudLevel.textContent = `${level}/${LEVEL_TARGETS.length}`;
+    hudLatched.textContent = `${latchedCount}/${levelRigTotal}`;
     hudDepth.textContent = `${String(Math.floor(depth)).padStart(4, "0")}m`;
     hudHullText.textContent = `${Math.ceil(sub.hull)}%`;
     hudHullBar.style.width = `${sub.hull}%`;
@@ -1564,6 +1574,7 @@
   nextLevelBtn.addEventListener("click", advanceLevel);
   victoryRestartBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  hudRestartBtn.addEventListener("click", startGame);
 
   initAmbient();
   resetGame();
