@@ -167,6 +167,8 @@
   };
   const LATCH_HOLD_REQUIRED = 0.35;
   let level1LockDoneTimer = 0; // auto-advance after locking on Level 1
+  let gateCharge = 0; // 0..1 power level driving the right gate
+  let gateOpen = 0; // 0 (closed) .. 1 (slid open)
 
   let entities = [];
   let particles = [];
@@ -507,6 +509,16 @@
     sub.temp = Math.max(-100, Math.min(100, sub.temp));
     sub.temp *= Math.pow(0.75, dt);
 
+    // Charge right gate via power cable when latch is LOCKED
+    if (rig.latch === "LOCKED") {
+      gateCharge = Math.min(1, gateCharge + dt * 0.45);
+    }
+    if (gateCharge >= 1) {
+      gateOpen = Math.min(1, gateOpen + dt * 1.4);
+    } else {
+      gateOpen = Math.max(0, gateOpen - dt * 0.8);
+    }
+
     // Auto-advance from Level 1 after locking the latch briefly
     if (level === 1) {
       if (rig.latch === "LOCKED") {
@@ -665,6 +677,19 @@
           sub.temp = Math.min(100, sub.temp + 68 * dt);
           sub.pulse = Math.min(100, sub.pulse + 10 * dt);
         }
+        // Rising hydrothermal vent bubbles
+        if (Math.random() < 0.25) {
+          particles.push({
+            x: e.x + (Math.random() - 0.5) * 20,
+            y: H - 62,
+            vx: -30 + (Math.random() - 0.5) * 18,
+            vy: -55 - Math.random() * 55,
+            life: 0.7 + Math.random() * 0.5,
+            maxLife: 1.2,
+            r: 2 + Math.random() * 3,
+            color: "rgba(255, 204, 130, 0.55)",
+          });
+        }
       } else if (e.type === "cryo") {
         // Cools the steel half of the bimetallic strip
         if (Math.abs(sub.x - e.x) < e.w * 0.65 && sub.y < 56 + e.h) {
@@ -812,12 +837,74 @@
     }
     ctx.restore();
 
-    // Marine snow
+    // Marine snow & bioluminescent plankton specks
     for (const p of snow) {
-      ctx.fillStyle = `rgba(176, 220, 238, ${p.a})`;
+      const twinkle = 0.55 + 0.45 * Math.sin(elapsed * 2.4 + p.x * 0.05);
+      ctx.fillStyle =
+        p.r > 2.0
+          ? `rgba(111, 243, 220, ${p.a * twinkle})`
+          : `rgba(176, 220, 238, ${p.a})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Parallax distant abyssal ridges (far layer & mid layer)
+    ctx.fillStyle = "rgba(10, 26, 40, 0.55)";
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 80; x += 80) {
+      const h = H - 85 - Math.sin((x + trenchOffset * 0.3) * 0.012) * 34;
+      ctx.lineTo(x, h);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(8, 20, 32, 0.72)";
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 60; x += 60) {
+      const h = H - 56 - Math.cos((x + trenchOffset * 0.55) * 0.018) * 20;
+      ctx.lineTo(x, h);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    // Expansion heat shimmer (warm phase)
+    if (ambientTemp > 0.15) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 168, 72, ${ambientTemp * 0.12})`;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 6; i++) {
+        const sy = 90 + i * 78;
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 40) {
+          const yOff = Math.sin(x * 0.025 + elapsed * 6 + i) * (3 + ambientTemp * 3);
+          if (x === 0) ctx.moveTo(x, sy + yOff);
+          else ctx.lineTo(x, sy + yOff);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Contractional currents (cool phase)
+    if (ambientTemp < -0.15) {
+      ctx.save();
+      const cool = -ambientTemp;
+      ctx.strokeStyle = `rgba(96, 198, 255, ${cool * 0.22})`;
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 8; i++) {
+        const cy = 70 + i * 64;
+        const cx = W - ((elapsed * (180 + i * 24) + i * 190) % (W + 180));
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + 85 + cool * 45, cy);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Trench ceiling & floor silhouettes
@@ -1322,6 +1409,87 @@
     ctx.restore();
   }
 
+  function drawPowerCableAndGate() {
+    ctx.save();
+
+    const gateX = W - 26;
+    const cableY = H - 22;
+    const startX = 202; // right edge of brass chamber
+
+    // Insulated dark steel cable
+    ctx.strokeStyle = "#1c2a36";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(startX, cableY);
+    ctx.lineTo(gateX, cableY);
+    ctx.stroke();
+
+    // Inner brass conduit line
+    ctx.strokeStyle = rig.latch === "LOCKED" ? "#ffb84d" : "#6b4c26";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, cableY);
+    ctx.lineTo(gateX, cableY);
+    ctx.stroke();
+
+    // Travelling golden pulse while LOCKED
+    if (rig.latch === "LOCKED" || gateCharge >= 1) {
+      const len = gateX - startX;
+      for (let i = 0; i < 3; i++) {
+        const px = startX + ((elapsed * 260 + i * (len / 3)) % len);
+        ctx.fillStyle = "#ffe066";
+        ctx.beginPath();
+        ctx.arc(px, cableY, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Vertical link branches up to visible vent rigs
+    for (const e of entities) {
+      if (e.type === "vent" && e.x > startX && e.x < gateX) {
+        ctx.strokeStyle = rig.latch === "LOCKED" ? "#ffca63" : "#4a3820";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, cableY);
+        ctx.lineTo(e.x, H - 50);
+        ctx.stroke();
+      }
+    }
+
+    // Right pressure gate doors (slide open vertically when full)
+    const doorGap = gateOpen * 160;
+    const halfH = H * 0.5;
+
+    // Exit glow when opening
+    if (gateOpen > 0.05) {
+      ctx.fillStyle = `rgba(63, 224, 197, ${gateOpen * 0.25})`;
+      ctx.fillRect(gateX - 6, halfH - doorGap, 24, doorGap * 2);
+    }
+
+    // Top door
+    ctx.fillStyle = "#263645";
+    ctx.strokeStyle = gateCharge >= 1 ? "#ffe066" : "#c9924a";
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(gateX, 0, 26, halfH - doorGap);
+    ctx.strokeRect(gateX, 0, 26, halfH - doorGap);
+
+    // Bottom door
+    ctx.fillRect(gateX, halfH + doorGap, 26, halfH - doorGap);
+    ctx.strokeRect(gateX, halfH + doorGap, 26, halfH - doorGap);
+
+    // Gate charge indicator bar
+    const barH = 120;
+    const barY = halfH - barH * 0.5;
+    ctx.fillStyle = "rgba(6, 14, 22, 0.85)";
+    ctx.fillRect(gateX + 7, barY, 12, barH);
+    const fillH = barH * gateCharge;
+    ctx.fillStyle = gateCharge >= 1 ? "#40e882" : "#ffca63";
+    ctx.fillRect(gateX + 9, barY + barH - fillH, 8, fillH);
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (shake > 0) {
@@ -1369,6 +1537,7 @@
       ctx.fillRect(0, 0, W, H);
     }
 
+    drawPowerCableAndGate();
     drawBrassChamber();
     drawLevel1Guide();
 
