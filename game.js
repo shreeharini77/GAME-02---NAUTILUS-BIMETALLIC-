@@ -319,10 +319,12 @@
     waves = [];
     trenchOffset = 0;
 
-    // Level 1: 2 rigs on vents, wide thresholds to learn
+    // Level 1: 2 rigs on vents; start off-target so player MUST actively align & lock
     if (level === 1) {
       rig.min = -95;
       rig.max = 95;
+      sub.temp = 68; // Start hot so player must cool / steer to align
+      rig.heat = 68;
       entities.push({ type: "core", x: 520, y: 260, r: 13, phase: 0, vx: -90 });
       entities.push({ type: "vent", x: 460, y: H - 62, w: 72, h: 165, phase: 0, vx: -85 });
       entities.push({ type: "vent", x: 760, y: H - 62, w: 72, h: 175, phase: 1.4, vx: -85 });
@@ -355,9 +357,11 @@
     if (level >= LEVEL_TARGETS.length) return;
     level += 1;
     sub.hull = Math.min(100, sub.hull + 30);
-    sub.temp = 0;
+    sub.temp = level === 2 ? -62 : 70; // Start off-target each sector
     sub.pulse = 100;
     sub.invuln = 1.0;
+    gateCharge = 0;
+    gateOpen = 0;
     entities = [];
     waves = [];
     spawnTimer = 0.5;
@@ -633,18 +637,9 @@
       gateOpen = Math.max(0, gateOpen - dt * 0.8);
     }
 
-    // Auto-advance from Level 1 after locking the latch briefly
+    // Level 1 now requires charging the right gate to 100% by holding the latch LOCKED
     if (level === 1) {
-      if (rig.latch === "LOCKED") {
-        level1LockDoneTimer += dt;
-        if (level1LockDoneTimer >= 1.2) {
-          level1LockDoneTimer = 0;
-          completeLevel();
-          return;
-        }
-      } else {
-        level1LockDoneTimer = 0;
-      }
+      level1LockDoneTimer = 0;
     }
     rig.x = Math.round(sub.x);
     rig.y = Math.round(sub.y);
@@ -654,8 +649,7 @@
     rig.bendAngle = Number((-(ambientTemp * 0.7 + (sub.temp / 100) * 0.6) * 28).toFixed(1));
 
     // Hold strip tip inside target bracket for 0.35s to LOCK with sparks
-    // Level 1: ±55 (wide), Level 2: ±24 (tight), Level 3: ±30 (fair window for faster cycle)
-    const lockTolerance = level === 1 ? 55 : level === 2 ? 24 : 30;
+    const lockTolerance = level === 1 ? 26 : level === 2 ? 20 : 24;
     const tipInBracket =
       rig.heat >= rig.min && rig.heat <= rig.max && Math.abs(rig.heat - rig.target) <= lockTolerance;
     const prevLatch = rig.latch;
