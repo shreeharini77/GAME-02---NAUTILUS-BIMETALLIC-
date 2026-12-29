@@ -70,11 +70,11 @@
           </p>
           <div class="controls-grid">
             <span><kbd>WASD</kbd> / <kbd>ARROWS</kbd> Pilot</span>
+            <span><kbd>1-4</kbd> / <kbd>SCROLL</kbd> Ballast</span>
             <span><kbd>SPACE</kbd> Steam Pulse</span>
-            <span><kbd>P</kbd> Pause</span>
-            <span><kbd>R</kbd> Restart</span>
+            <span><kbd>M</kbd> Mute • <kbd>P</kbd> Pause • <kbd>R</kbd> Retry</span>
           </div>
-          <button id="startBtn" type="button">DIVE INTO THE ABYSS</button>
+          <button id="startBtn" type="button">PLAY</button>
         </div>
       </div>
 
@@ -88,14 +88,14 @@
 
       <div class="overlay hidden" id="levelCompleteOverlay">
         <div class="panel panel-compact">
-          <div class="crest" id="levelCompleteCrest">SECTOR 1 CLEARED</div>
-          <h2>LEVEL COMPLETE</h2>
+          <div class="crest" id="levelCompleteCrest">SECTOR 1</div>
+          <h2>CLEAR</h2>
           <p class="subtitle">Pressure seals reinforced. Ready for deeper trench descent.</p>
           <div class="stats-row">
             <div><span class="hud-label">DEPTH</span><strong id="lcDepth">0m</strong></div>
             <div><span class="hud-label">SALVAGE</span><strong id="lcScore">0</strong></div>
           </div>
-          <button id="nextLevelBtn" type="button">NEXT SECTOR</button>
+          <button id="nextLevelBtn" type="button">NEXT</button>
         </div>
       </div>
 
@@ -109,20 +109,20 @@
             <div><span class="hud-label">SALVAGE</span><strong id="vicScore">0</strong></div>
             <div><span class="hud-label">BEST</span><strong id="vicBest">0</strong></div>
           </div>
-          <button id="victoryRestartBtn" type="button">PLAY AGAIN</button>
+          <button id="victoryRestartBtn" type="button">REPLAY</button>
         </div>
       </div>
 
       <div class="overlay hidden" id="gameOverOverlay">
         <div class="panel panel-compact">
           <div class="crest">HULL BREACHED</div>
-          <h2>LOST AT DEPTH</h2>
+          <h2>CRUSHED</h2>
           <div class="stats-row">
             <div><span class="hud-label">DEPTH</span><strong id="finalDepth">0m</strong></div>
             <div><span class="hud-label">SALVAGE</span><strong id="finalScore">0</strong></div>
             <div><span class="hud-label">BEST</span><strong id="finalBest">0</strong></div>
           </div>
-          <button id="restartBtn" type="button">REDEPLOY</button>
+          <button id="restartBtn" type="button">RETRY</button>
         </div>
       </div>
     </main>
