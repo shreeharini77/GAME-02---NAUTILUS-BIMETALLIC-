@@ -493,11 +493,16 @@
     }
   }
 
+  function clamp(val, min, max, fallback = 0) {
+    return Number.isFinite(val) ? Math.max(min, Math.min(max, val)) : fallback;
+  }
+
   function damageHull(amount) {
-    if (sub.invuln > 0) return;
+    // Locked rigs are immune to hull damage
+    if (sub.invuln > 0 || rig.latch === "LOCKED") return;
     SFX.crack();
     SFX.rumble();
-    sub.hull = Math.max(0, sub.hull - amount);
+    sub.hull = clamp(sub.hull - amount, 0, 100, 0);
     sub.invuln = 0.75;
     shake = Math.max(shake, 10);
     burst(sub.x, sub.y, "#ff7357", 18);
