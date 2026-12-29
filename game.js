@@ -552,11 +552,6 @@
     trenchOffset = (trenchOffset + scrollSpeed * dt) % 120;
     depth += (scrollSpeed * dt) * 0.12;
 
-    if (depth >= LEVEL_TARGETS[level - 1]) {
-      completeLevel();
-      return;
-    }
-
     // Controls
     let ix = 0;
     let iy = 0;
