@@ -520,6 +520,7 @@
           r.latch = "LOCKED";
           lockedCount += 1;
           score += 25;
+          hull = clamp(hull + 15, 0, 100, 100); // Locking a rig reinforces hull
           SFX.latchSnap();
           burst(r.x + r.w * 0.5, r.y + r.h * 0.45, "#ffe066", 18);
           burst(r.x + r.w * 0.5, r.y + r.h * 0.45, "#3fe0c5", 10);
@@ -537,9 +538,9 @@
       }
     }
 
-    // Gentle, single shared hull drain (never stacked per rig; Level 1 has no stress drain)
+    // Only drain gently if a rig is pinned at extreme edge; Level 1 has no stress drain
     if (anyOverStress && levelIdx > 0 && invuln <= 0) {
-      hull = clamp(hull - 1.5 * dt, 0, 100, 0);
+      hull = clamp(hull - 0.8 * dt, 0, 100, 0);
     }
 
     // Moving magnets in edged depth bands (AABB hit on unlocked rig > 60 ballast)
