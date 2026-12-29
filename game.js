@@ -11,6 +11,83 @@
   const hudLevel = document.getElementById("hudLevel");
   const hudLatched = document.getElementById("hudLatched");
   const hudRestartBtn = document.getElementById("hudRestartBtn");
+  const hudMuteBtn = document.getElementById("hudMuteBtn");
+
+  // Procedural Web Audio synth (zero external files)
+  const SFX = (() => {
+    let actx = null;
+    let muted = false;
+
+    function ensure() {
+      if (muted) return null;
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        actx = new AC();
+      }
+      if (actx.state === "suspended") actx.resume();
+      return actx;
+    }
+
+    function noiseBurst(dur, filterFreq, gainVal) {
+      const c = ensure();
+      if (!c) return;
+      const len = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const flt = c.createBiquadFilter();
+      flt.type = "bandpass";
+      flt.frequency.value = filterFreq;
+      const g = c.createGain();
+      g.gain.setValueAtTime(gainVal, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      src.connect(flt).connect(g).connect(c.destination);
+      src.start();
+    }
+
+    function tone(type, f1, f2, dur, gainVal) {
+      const c = ensure();
+      if (!c) return;
+      const osc = c.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f1, c.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), c.currentTime + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(gainVal, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      osc.connect(g).connect(c.destination);
+      osc.start();
+      osc.stop(c.currentTime + dur);
+    }
+
+    return {
+      isMuted: () => muted,
+      toggleMute() {
+        muted = !muted;
+        if (hudMuteBtn) hudMuteBtn.textContent = muted ? "MUTED" : "AUDIO ON";
+      },
+      hiss: () => noiseBurst(0.28, 2200, 0.14),
+      crack: () => {
+        noiseBurst(0.09, 3400, 0.22);
+        tone("triangle", 420, 90, 0.08, 0.14);
+      },
+      latchSnap: () => {
+        tone("square", 880, 1320, 0.06, 0.12);
+        setTimeout(() => tone("triangle", 1180, 760, 0.08, 0.1), 50);
+      },
+      rumble: () => tone("sawtooth", 92, 36, 0.35, 0.18),
+      sonar: () => tone("sine", 980, 520, 0.42, 0.14),
+      alarm: () => {
+        tone("square", 620, 480, 0.12, 0.1);
+        setTimeout(() => tone("square", 620, 480, 0.12, 0.1), 150);
+      },
+    };
+  })();
+
+  if (hudMuteBtn) hudMuteBtn.addEventListener("click", () => SFX.toggleMute());
   const hudDepth = document.getElementById("hudDepth");
   const hudHullText = document.getElementById("hudHullText");
   const hudHullBar = document.getElementById("hudHullBar");
@@ -109,6 +186,7 @@
     else if (code === "Digit2") setBallastPreset(BALLAST_PRESETS[1]);
     else if (code === "Digit3") setBallastPreset(BALLAST_PRESETS[2]);
     else if (code === "Digit4") setBallastPreset(BALLAST_PRESETS[3]);
+    else if (code === "KeyM") SFX.toggleMute();
     else if (code === "Space" && state === STATES.PLAYING) {
       triggerPulse();
     } else if (code === "KeyP" && (state === STATES.PLAYING || state === STATES.PAUSED)) {
@@ -322,6 +400,8 @@
   function triggerPulse() {
     if (sub.pulse < 100) return;
     sub.pulse = 0;
+    SFX.hiss();
+    SFX.sonar();
     waves.push({ x: sub.x, y: sub.y, r: 24, maxR: 260, alpha: 1 });
     shake = Math.max(shake, 5);
     for (let i = 0; i < 18; i++) {
@@ -415,6 +495,8 @@
 
   function damageHull(amount) {
     if (sub.invuln > 0) return;
+    SFX.crack();
+    SFX.rumble();
     sub.hull = Math.max(0, sub.hull - amount);
     sub.invuln = 0.75;
     shake = Math.max(shake, 10);
@@ -553,6 +635,7 @@
       if (rig.latchHold >= LATCH_HOLD_REQUIRED) {
         rig.latch = "LOCKED";
         if (prevLatch !== "LOCKED") {
+          SFX.latchSnap();
           // Emit spark burst at the brass chamber latch bracket
           burst(18 + 12 + 64, H - 152 + 16 + 37, "#ffe066", 16);
           burst(18 + 12 + 64, H - 152 + 16 + 37, "#3fe0c5", 8);
